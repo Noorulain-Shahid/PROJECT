@@ -1,4 +1,11 @@
 
+"""
+Music Genre Classification - Main Script (Simplified)
+
+This is the main script for running the music genre classification pipeline.
+It provides a simple command-line interface for dataset setup, feature extraction,
+model training, and prediction.
+"""
 
 import os
 import sys
@@ -27,16 +34,10 @@ logger = logging.getLogger(__name__)
 
 
 class MusicGenreClassificationPipeline:
-    """Complete pipeline for music genre classification."""
+    """Simple pipeline for music genre classification."""
     
     def __init__(self, data_dir: str = "data", models_dir: str = "models"):
-        """
-        Initialize the pipeline.
-        
-        Args:
-            data_dir: Directory containing music data
-            models_dir: Directory to save trained models
-        """
+        """Initialize the pipeline."""
         self.data_dir = Path(data_dir)
         self.models_dir = Path(models_dir)
         self.models_dir.mkdir(exist_ok=True)
@@ -47,15 +48,12 @@ class MusicGenreClassificationPipeline:
         
         logger.info("Music Genre Classification Pipeline initialized")
     
-    def setup_dataset(self) -> None:
+    def setup_dataset(self) -> bool:
         """Set up the dataset structure and provide guidance."""
         logger.info("Setting up dataset structure...")
         
         # Create sample dataset structure
         self.dataset_manager.create_sample_dataset_structure()
-        
-        # Create sample metadata
-        self.dataset_manager.create_sample_audio_info()
         
         # Validate current dataset
         genre_counts = self.dataset_manager.validate_dataset_structure()
@@ -66,21 +64,14 @@ class MusicGenreClassificationPipeline:
             logger.info("="*60)
             logger.info("No audio files found. Please follow these steps:")
             logger.info("")
-            logger.info("1. Download a music dataset:")
-            logger.info("   - GTZAN Genre Collection (recommended for beginners)")
-            logger.info("   - Free Music Archive (FMA)")
-            logger.info("   - Your own music collection")
-            logger.info("")
-            logger.info("2. Organize files by genre:")
+            logger.info("1. Add your music files to the genre folders:")
             logger.info("   data/raw/blues/     <- Put blues songs here")
             logger.info("   data/raw/classical/ <- Put classical songs here")
             logger.info("   data/raw/jazz/      <- Put jazz songs here")
-            logger.info("   ...and so on")
+            logger.info("   ...etc")
             logger.info("")
-            logger.info("3. Supported formats: .wav, .mp3")
-            logger.info("4. Recommended: 30-second clips, 22050 Hz sample rate")
-            logger.info("")
-            logger.info("After adding files, run: python main.py --extract-features")
+            logger.info("2. Supported formats: .wav, .mp3")
+            logger.info("3. After adding files, run: python main.py --extract-features")
             return False
         
         return True
@@ -88,12 +79,6 @@ class MusicGenreClassificationPipeline:
     def extract_features(self, force_rebuild: bool = False) -> str:
         """
         Extract features from audio files.
-        
-        Args:
-            force_rebuild: Whether to rebuild features even if they exist
-            
-        Returns:
-            Path to the features CSV file
         """
         features_file = self.data_dir / "processed" / "features.csv"
         
@@ -132,9 +117,6 @@ class MusicGenreClassificationPipeline:
     def train_models(self, features_file: str) -> None:
         """
         Train classification models.
-        
-        Args:
-            features_file: Path to the features CSV file
         """
         logger.info("Training classification models...")
         
@@ -159,7 +141,6 @@ class MusicGenreClassificationPipeline:
             
             # Save models
             self.classifier.save_models(str(self.models_dir))
-            
             logger.info(f"Models saved to: {self.models_dir}")
             
         except Exception as e:
@@ -169,9 +150,6 @@ class MusicGenreClassificationPipeline:
     def evaluate_models(self, features_file: str) -> None:
         """
         Evaluate trained models with detailed metrics.
-        
-        Args:
-            features_file: Path to the features CSV file
         """
         logger.info("Evaluating models...")
         
@@ -204,13 +182,6 @@ class MusicGenreClassificationPipeline:
     def predict_genre(self, audio_file: str, model_name: str = None) -> str:
         """
         Predict the genre of a single audio file.
-        
-        Args:
-            audio_file: Path to the audio file
-            model_name: Name of the model to use (uses best model if None)
-            
-        Returns:
-            Predicted genre
         """
         try:
             # Load models if not already loaded
@@ -219,11 +190,6 @@ class MusicGenreClassificationPipeline:
             
             # Extract features from the audio file
             features = self.feature_extractor.extract_all_features(audio_file)
-            
-            # Use the same feature columns as training data
-            if self.classifier.feature_columns is None:
-                logger.error("Feature columns not found. Please retrain the models.")
-                raise ValueError("Feature columns not available")
             
             # Prepare features in the same order as training
             X_features = []
@@ -245,14 +211,9 @@ class MusicGenreClassificationPipeline:
             if model_name not in self.classifier.models:
                 raise ValueError(f"Model {model_name} not found")
             
-            model = self.classifier.models[model_name]
-            
             # Make prediction
-            if model_name == 'neural_network':
-                prediction_proba = model.predict(X_scaled)
-                prediction_encoded = prediction_proba.argmax(axis=1)[0]
-            else:
-                prediction_encoded = model.predict(X_scaled)[0]
+            model = self.classifier.models[model_name]
+            prediction_encoded = model.predict(X_scaled)[0]
             
             # Decode prediction
             predicted_genre = self.classifier.label_encoder.inverse_transform([prediction_encoded])[0]
@@ -287,11 +248,11 @@ class MusicGenreClassificationPipeline:
 
 
 def main():
-    """Main function with command-line interface."""
-    parser = argparse.ArgumentParser(description="Music Genre Classification Pipeline")
+    """Command-line interface for music genre classification."""
+    parser = argparse.ArgumentParser(description="Music Genre Classification")
     
     parser.add_argument("--setup", action="store_true", 
-                       help="Setup dataset structure and provide guidance")
+                       help="Setup dataset structure")
     parser.add_argument("--extract-features", action="store_true",
                        help="Extract features from audio files")
     parser.add_argument("--train", action="store_true",
@@ -304,18 +265,15 @@ def main():
                        help="Model to use for prediction")
     parser.add_argument("--full-pipeline", action="store_true",
                        help="Run the complete pipeline")
-    parser.add_argument("--data-dir", type=str, default="data",
-                       help="Directory containing music data")
-    parser.add_argument("--models-dir", type=str, default="models",
-                       help="Directory to save/load models")
     
     args = parser.parse_args()
     
     # Initialize pipeline
-    pipeline = MusicGenreClassificationPipeline(args.data_dir, args.models_dir)
+    pipeline = MusicGenreClassificationPipeline()
     
     try:
         if args.setup or len(sys.argv) == 1:
+            # Default action if no arguments
             pipeline.setup_dataset()
         
         elif args.extract_features:
@@ -349,9 +307,9 @@ def main():
             parser.print_help()
     
     except KeyboardInterrupt:
-        logger.info("Pipeline interrupted by user")
+        logger.info("Process interrupted by user")
     except Exception as e:
-        logger.error(f"Pipeline failed: {e}")
+        logger.error(f"Error: {e}")
         raise
 
 

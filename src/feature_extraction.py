@@ -1,17 +1,17 @@
 """
-Audio Feature Extraction Module for Music Genre Classification
+Audio Feature Extraction Module for Music Genre Classification (Simplified)
 
-This module provides functions to extract various audio features from music files
-using librosa library. Features include MFCCs, spectral features, tempo, and chroma.
+Extracts audio features from music files using librosa. 
+Key features include MFCCs and basic spectral features.
 """
 
 import librosa
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple, Optional
-import soundfile as sf
 import logging
 from pathlib import Path
+import os
+from typing import Dict, List, Tuple, Optional
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -21,13 +21,13 @@ logger = logging.getLogger(__name__)
 class AudioFeatureExtractor:
     """Extract audio features from music files for genre classification."""
     
-    def __init__(self, sample_rate: int = 22050, duration: Optional[float] = None):
+    def __init__(self, sample_rate: int = 22050, duration: float = 30.0):
         """
         Initialize the feature extractor.
         
         Args:
             sample_rate: Target sample rate for audio processing
-            duration: Duration in seconds to process (None for full file)
+            duration: Duration in seconds to process (30 seconds by default)
         """
         self.sample_rate = sample_rate
         self.duration = duration
@@ -35,12 +35,6 @@ class AudioFeatureExtractor:
     def load_audio(self, file_path: str) -> Tuple[np.ndarray, int]:
         """
         Load audio file and return audio data and sample rate.
-        
-        Args:
-            file_path: Path to the audio file
-            
-        Returns:
-            Tuple of (audio_data, sample_rate)
         """
         try:
             audio, sr = librosa.load(file_path, sr=self.sample_rate, duration=self.duration)
@@ -52,77 +46,36 @@ class AudioFeatureExtractor:
     def extract_mfcc(self, audio: np.ndarray, sr: int, n_mfcc: int = 13) -> np.ndarray:
         """
         Extract MFCC features from audio.
-        
-        Args:
-            audio: Audio time series
-            sr: Sample rate
-            n_mfcc: Number of MFCCs to extract
-            
-        Returns:
-            MFCC features (mean values)
         """
         mfcc = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=n_mfcc)
         return np.mean(mfcc, axis=1)
     
     def extract_spectral_features(self, audio: np.ndarray, sr: int) -> Dict[str, float]:
         """
-        Extract spectral features from audio.
-        
-        Args:
-            audio: Audio time series
-            sr: Sample rate
-            
-        Returns:
-            Dictionary of spectral features
+        Extract basic spectral features from audio.
         """
         features = {}
         
-        # Spectral centroid
+        # Spectral centroid (brightness of sound)
         spectral_centroid = librosa.feature.spectral_centroid(y=audio, sr=sr)
-        features['spectral_centroid_mean'] = np.mean(spectral_centroid)
-        features['spectral_centroid_std'] = np.std(spectral_centroid)
+        features['spectral_centroid'] = np.mean(spectral_centroid)
         
-        # Spectral bandwidth
-        spectral_bandwidth = librosa.feature.spectral_bandwidth(y=audio, sr=sr)
-        features['spectral_bandwidth_mean'] = np.mean(spectral_bandwidth)
-        features['spectral_bandwidth_std'] = np.std(spectral_bandwidth)
-        
-        # Spectral rolloff
-        spectral_rolloff = librosa.feature.spectral_rolloff(y=audio, sr=sr)
-        features['spectral_rolloff_mean'] = np.mean(spectral_rolloff)
-        features['spectral_rolloff_std'] = np.std(spectral_rolloff)
-        
-        # Zero crossing rate
+        # Zero crossing rate (noisiness)
         zcr = librosa.feature.zero_crossing_rate(audio)
-        features['zcr_mean'] = np.mean(zcr)
-        features['zcr_std'] = np.std(zcr)
+        features['zcr'] = np.mean(zcr)
         
         return features
     
     def extract_tempo(self, audio: np.ndarray, sr: int) -> float:
         """
         Extract tempo from audio.
-        
-        Args:
-            audio: Audio time series
-            sr: Sample rate
-            
-        Returns:
-            Tempo in BPM
         """
         tempo, _ = librosa.beat.beat_track(y=audio, sr=sr)
         return float(tempo)
     
     def extract_chroma(self, audio: np.ndarray, sr: int) -> np.ndarray:
         """
-        Extract chroma features from audio.
-        
-        Args:
-            audio: Audio time series
-            sr: Sample rate
-            
-        Returns:
-            Chroma features (mean values)
+        Extract chroma features (musical notes) from audio.
         """
         chroma = librosa.feature.chroma_stft(y=audio, sr=sr)
         return np.mean(chroma, axis=1)
@@ -143,28 +96,27 @@ class AudioFeatureExtractor:
             
             features = {}
             
-            # Extract MFCCs
+            # Extract MFCCs (timbral texture)
             mfcc_features = self.extract_mfcc(audio, sr)
             for i, mfcc_val in enumerate(mfcc_features):
                 features[f'mfcc_{i+1}'] = mfcc_val
             
-            # Extract spectral features
+            # Extract spectral features (brightness and noisiness)
             spectral_features = self.extract_spectral_features(audio, sr)
             features.update(spectral_features)
             
-            # Extract tempo
+            # Extract tempo (speed of the music)
             features['tempo'] = self.extract_tempo(audio, sr)
             
-            # Extract chroma features
+            # Extract chroma features (musical notes)
             chroma_features = self.extract_chroma(audio, sr)
             for i, chroma_val in enumerate(chroma_features):
                 features[f'chroma_{i+1}'] = chroma_val
             
-            # Add file metadata
+            # Add file path
             features['file_path'] = file_path
-            features['duration'] = len(audio) / sr
             
-            logger.info(f"Successfully extracted features from {file_path}")
+            logger.info(f"Extracted features from {file_path}")
             return features
             
         except Exception as e:
@@ -190,9 +142,12 @@ def extract_features_from_dataset(
     """
     extractor = AudioFeatureExtractor()
     all_features = []
+    processed_count = 0
+    total_files = 0
     
     audio_path = Path(audio_dir)
     
+    # Process each genre folder
     for genre in genres:
         genre_path = audio_path / genre
         if not genre_path.exists():
@@ -200,12 +155,22 @@ def extract_features_from_dataset(
             continue
             
         audio_files = list(genre_path.glob("*.wav")) + list(genre_path.glob("*.mp3"))
+        total_files += len(audio_files)
         
-        for audio_file in audio_files:
+        logger.info(f"Processing {len(audio_files)} files from genre: {genre}")
+        
+        # Process each audio file
+        for i, audio_file in enumerate(audio_files):
             try:
+                # Extract features
                 features = extractor.extract_all_features(str(audio_file))
                 features['genre'] = genre
                 all_features.append(features)
+                processed_count += 1
+                
+                # Show progress
+                if (i + 1) % 5 == 0 or i == len(audio_files) - 1:
+                    logger.info(f"  Processed {i + 1}/{len(audio_files)} files from {genre}")
                 
             except Exception as e:
                 logger.error(f"Failed to process {audio_file}: {e}")
@@ -215,8 +180,12 @@ def extract_features_from_dataset(
     df = pd.DataFrame(all_features)
     
     # Save to CSV
-    df.to_csv(output_file, index=False)
-    logger.info(f"Features saved to {output_file}")
+    if len(df) > 0:
+        df.to_csv(output_file, index=False)
+        logger.info(f"Successfully processed {processed_count}/{total_files} files")
+        logger.info(f"Features saved to {output_file}")
+    else:
+        logger.warning("No features were extracted. Check your audio files.")
     
     return df
 

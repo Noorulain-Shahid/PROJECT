@@ -1,7 +1,14 @@
 
+"""
+Music Genre Classification Model Training Module (Simplified)
+
+This module provides a simple interface for training and evaluating 
+machine learning models for music genre classification.
+"""
+
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
+from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
 from sklearn.neighbors import KNeighborsClassifier
@@ -14,32 +21,16 @@ from typing import Dict, List, Tuple, Any
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# Deep Learning imports
-try:
-    import tensorflow as tf
-    from tensorflow import keras
-    Sequential = keras.models.Sequential
-    Dense = keras.layers.Dense
-    Dropout = keras.layers.Dropout
-    BatchNormalization = keras.layers.BatchNormalization
-    Adam = keras.optimizers.Adam
-    EarlyStopping = keras.callbacks.EarlyStopping
-    ReduceLROnPlateau = keras.callbacks.ReduceLROnPlateau
-    TENSORFLOW_AVAILABLE = True
-except ImportError:
-    TENSORFLOW_AVAILABLE = False
-    logging.warning("TensorFlow not available. Deep learning models will be disabled.")
-
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
 class MusicGenreClassifier:
-    """Main class for training and evaluating music genre classification models."""
+    """Simple class for music genre classification."""
     
     def __init__(self):
-        """Initialize the classifier."""
+        """Initialize the classifier with basic models."""
         self.models = {}
         self.scaler = StandardScaler()
         self.label_encoder = LabelEncoder()
@@ -49,12 +40,6 @@ class MusicGenreClassifier:
     def load_data(self, data_path: str) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray]:
         """
         Load and preprocess data from CSV file.
-        
-        Args:
-            data_path: Path to the CSV file containing features and labels
-            
-        Returns:
-            Tuple of (dataframe, features, labels)
         """
         try:
             df = pd.read_csv(data_path)
@@ -69,7 +54,7 @@ class MusicGenreClassifier:
             
             # Handle missing values
             if np.isnan(X).any():
-                logger.warning("Found NaN values in features. Filling with mean values.")
+                logger.warning("Found NaN values. Filling with mean values.")
                 X = pd.DataFrame(X).fillna(pd.DataFrame(X).mean()).values
             
             self.feature_columns = feature_cols
@@ -84,14 +69,6 @@ class MusicGenreClassifier:
     def preprocess_data(self, X: np.ndarray, y: np.ndarray, fit_transformers: bool = True) -> Tuple[np.ndarray, np.ndarray]:
         """
         Preprocess features and labels.
-        
-        Args:
-            X: Feature matrix
-            y: Label array
-            fit_transformers: Whether to fit the transformers (True for training data)
-            
-        Returns:
-            Tuple of (scaled_features, encoded_labels)
         """
         if fit_transformers:
             X_scaled = self.scaler.fit_transform(X)
@@ -102,12 +79,9 @@ class MusicGenreClassifier:
             
         return X_scaled, y_encoded
     
-    def create_traditional_models(self) -> Dict[str, Any]:
+    def create_models(self) -> Dict[str, Any]:
         """
-        Create traditional machine learning models.
-        
-        Returns:
-            Dictionary of model instances
+        Create simple machine learning models.
         """
         models = {
             'random_forest': RandomForestClassifier(n_estimators=100, random_state=42),
@@ -117,51 +91,9 @@ class MusicGenreClassifier:
         }
         return models
     
-    def create_neural_network(self, input_dim: int, num_classes: int) -> Any:
-        """
-        Create a neural network model using TensorFlow/Keras.
-        
-        Args:
-            input_dim: Number of input features
-            num_classes: Number of output classes
-            
-        Returns:
-            Compiled Keras model
-        """
-        if not TENSORFLOW_AVAILABLE:
-            logger.error("TensorFlow not available. Cannot create neural network.")
-            return None
-            
-        model = Sequential([
-            Dense(256, activation='relu', input_shape=(input_dim,)),
-            BatchNormalization(),
-            Dropout(0.3),
-            
-            Dense(128, activation='relu'),
-            BatchNormalization(),
-            Dropout(0.3),
-            
-            Dense(64, activation='relu'),
-            BatchNormalization(),
-            Dropout(0.2),
-            
-            Dense(32, activation='relu'),
-            Dropout(0.2),
-            
-            Dense(num_classes, activation='softmax')
-        ])
-        
-        model.compile(
-            optimizer=Adam(learning_rate=0.001),
-            loss='sparse_categorical_crossentropy',
-            metrics=['accuracy']
-        )
-        
-        return model
-    
     def train_models(self, X: np.ndarray, y: np.ndarray, test_size: float = 0.2) -> Dict[str, float]:
         """
-        Train all models and return their performance.
+        Train multiple models for music genre classification.
         
         Args:
             X: Feature matrix
@@ -183,10 +115,10 @@ class MusicGenreClassifier:
         self.is_fitted = True
         results = {}
         
-        # Train traditional models
-        traditional_models = self.create_traditional_models()
+        # Train models
+        models_to_train = self.create_models()
         
-        for name, model in traditional_models.items():
+        for name, model in models_to_train.items():
             logger.info(f"Training {name}...")
             
             try:
@@ -202,57 +134,18 @@ class MusicGenreClassifier:
             except Exception as e:
                 logger.error(f"Error training {name}: {e}")
         
-        # Train neural network
-        if TENSORFLOW_AVAILABLE:
-            logger.info("Training neural network...")
-            try:
-                nn_model = self.create_neural_network(X_train_scaled.shape[1], len(np.unique(y_train_encoded)))
-                
-                callbacks = [
-                    EarlyStopping(patience=10, restore_best_weights=True),
-                    ReduceLROnPlateau(patience=5, factor=0.5)
-                ]
-                
-                history = nn_model.fit(
-                    X_train_scaled, y_train_encoded,
-                    validation_data=(X_test_scaled, y_test_encoded),
-                    epochs=100,
-                    batch_size=32,
-                    callbacks=callbacks,
-                    verbose=1
-                )
-                
-                nn_accuracy = nn_model.evaluate(X_test_scaled, y_test_encoded, verbose=0)[1]
-                self.models['neural_network'] = nn_model
-                results['neural_network'] = nn_accuracy
-                
-                logger.info(f"Neural network accuracy: {nn_accuracy:.4f}")
-                
-            except Exception as e:
-                logger.error(f"Error training neural network: {e}")
-        
         return results
     
     def evaluate_model(self, model_name: str, X_test: np.ndarray, y_test: np.ndarray) -> None:
         """
-        Evaluate a specific model and print detailed results.
-        
-        Args:
-            model_name: Name of the model to evaluate
-            X_test: Test features
-            y_test: Test labels
+        Evaluate a model and show results.
         """
         if model_name not in self.models:
             logger.error(f"Model {model_name} not found.")
             return
         
         model = self.models[model_name]
-        
-        if model_name == 'neural_network' and TENSORFLOW_AVAILABLE:
-            y_pred_proba = model.predict(X_test)
-            y_pred = np.argmax(y_pred_proba, axis=1)
-        else:
-            y_pred = model.predict(X_test)
+        y_pred = model.predict(X_test)
         
         # Print classification report
         print(f"\n{model_name.upper()} Classification Report:")
@@ -260,19 +153,7 @@ class MusicGenreClassifier:
         print(classification_report(y_test, y_pred, target_names=self.label_encoder.classes_))
         
         # Plot confusion matrix
-        self.plot_confusion_matrix(y_test, y_pred, model_name)
-    
-    def plot_confusion_matrix(self, y_true: np.ndarray, y_pred: np.ndarray, model_name: str) -> None:
-        """
-        Plot confusion matrix for model predictions.
-        
-        Args:
-            y_true: True labels
-            y_pred: Predicted labels
-            model_name: Name of the model
-        """
-        cm = confusion_matrix(y_true, y_pred)
-        
+        cm = confusion_matrix(y_test, y_pred)
         plt.figure(figsize=(10, 8))
         sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
                    xticklabels=self.label_encoder.classes_,
@@ -286,18 +167,12 @@ class MusicGenreClassifier:
     def save_models(self, save_dir: str) -> None:
         """
         Save trained models to disk.
-        
-        Args:
-            save_dir: Directory to save models
         """
         import os
         os.makedirs(save_dir, exist_ok=True)
         
         for name, model in self.models.items():
-            if name == 'neural_network' and TENSORFLOW_AVAILABLE:
-                model.save(os.path.join(save_dir, f'{name}.h5'))
-            else:
-                joblib.dump(model, os.path.join(save_dir, f'{name}.pkl'))
+            joblib.dump(model, os.path.join(save_dir, f'{name}.pkl'))
         
         # Save preprocessors and feature columns
         joblib.dump(self.scaler, os.path.join(save_dir, 'scaler.pkl'))
@@ -309,9 +184,6 @@ class MusicGenreClassifier:
     def load_models(self, save_dir: str) -> None:
         """
         Load trained models from disk.
-        
-        Args:
-            save_dir: Directory containing saved models
         """
         import os
         
@@ -320,24 +192,18 @@ class MusicGenreClassifier:
             self.scaler = joblib.load(os.path.join(save_dir, 'scaler.pkl'))
             self.label_encoder = joblib.load(os.path.join(save_dir, 'label_encoder.pkl'))
             
-            # Load feature columns if available
+            # Load feature columns
             feature_columns_file = os.path.join(save_dir, 'feature_columns.pkl')
             if os.path.exists(feature_columns_file):
                 self.feature_columns = joblib.load(feature_columns_file)
             else:
                 logger.warning("Feature columns file not found. This may cause prediction issues.")
             
-            # Load traditional models
+            # Load models
             for model_file in os.listdir(save_dir):
                 if model_file.endswith('.pkl') and model_file not in ['scaler.pkl', 'label_encoder.pkl', 'feature_columns.pkl']:
                     model_name = model_file.replace('.pkl', '')
                     self.models[model_name] = joblib.load(os.path.join(save_dir, model_file))
-            
-            # Load neural network
-            if TENSORFLOW_AVAILABLE and os.path.exists(os.path.join(save_dir, 'neural_network.h5')):
-                self.models['neural_network'] = tf.keras.models.load_model(
-                    os.path.join(save_dir, 'neural_network.h5')
-                )
             
             self.is_fitted = True
             logger.info(f"Models loaded from {save_dir}")
@@ -358,8 +224,6 @@ if __name__ == "__main__":
     print("- Support Vector Machine (SVM)")
     print("- K-Nearest Neighbors (KNN)")
     print("- Naive Bayes")
-    if TENSORFLOW_AVAILABLE:
-        print("- Neural Network (Deep Learning)")
     print("\nTo use this module:")
     print("1. Ensure you have extracted features using feature_extraction.py")
     print("2. Load data with classifier.load_data('path/to/features.csv')")
